@@ -1,0 +1,25 @@
+{
+ "name": "ResultsApp by EDG",
+ "short_name": "ResultsApp",
+ "description": "School results, report cards, timetables and records.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#fdf9ee",
+ "theme_color": "#3a0a6b",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}
