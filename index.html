@@ -208,11 +208,11 @@ const $=id=>document.getElementById(id);
 let tab='Menu',ui={cls:'JSS1',sub:'',stu:'',sclass:'JSS1'};
 const TABS=['Setup','Subjects','Students','Scores','Broadsheet','Report'];
 const lvl=c=>LV.find(l=>l.id==S.classes[c]?.level)||LV[0];
-const cname=c=>{const x=S.classes[c];if(!x)return c;const l=LV.find(l=>l.id==x.level);return(l?l.name:c)+(x.arm||'')};
+const cname=c=>{const x=S.classes[c];if(!x)return c;const l=LV.find(l=>l.id==x.level);return(l?l.name:c)+(x.arm||'')+(x.tag?' - '+x.tag:'')};
 const copts=sel=>CL.map(k=>`<option value="${esc(k)}" ${k==sel?'selected':''}>${esc(cname(k))}</option>`).join('');
 const cf=c=>(S.gset&&S.gset[lvl(c).g])||{max:S.max,grades:S.grades};
 const tm=c=>cf(c).max.reduce((a,b)=>a+(+b||0),0);
-const peerCls=c=>S.posScope=='level'?CL.filter(k=>S.classes[k].level==S.classes[c].level):[c];
+const peerCls=c=>(S.classes[c].pscope||S.posScope)=='level'?CL.filter(k=>S.classes[k].level==S.classes[c].level):[c];
 function sortCL(){S.classOrder=[...S.classOrder].sort((a,b)=>{const x=S.classes[a],y=S.classes[b];return LV.findIndex(l=>l.id==x.level)-LV.findIndex(l=>l.id==y.level)||(x.arm>y.arm?1:x.arm<y.arm?-1:0)});CL.length=0;CL.push(...S.classOrder)}
 function mkClass(lv,arm){const key=lv+arm;if(!S.classes[key]){const sib=CL.find(k=>S.classes[k].level==lv);S.classes[key]={teacher:'',level:lv,arm,subjects:sib?JSON.parse(JSON.stringify(S.classes[sib].subjects)):defSubs(LV.find(l=>l.id==lv).g)};S.classOrder.push(key);sortCL()}return key}
 const role=(s,x)=>{const P=x.p||{},L=[P.ALL,s.dept&&P[s.dept],P.TRADE].filter(Boolean);return L.length?(L.includes('core')?'core':'opt'):null};
@@ -225,7 +225,7 @@ const cmt=(v,L)=>([...L].sort((a,b)=>b.min-a.min).find(c=>v>=c.min)||{t:''}).t;
 const age=d=>{if(!d)return'';const b=new Date(d),n=new Date();if(isNaN(b))return'';let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a};
 const tag=x=>x.extra?'Extra Curricular':(Object.keys(x.p||{}).map(k=>k=='ALL'?'General':k=='TRADE'?'Trade':k).join(' / ')||'General');
 function calc(cls){const all=peerCls(cls).flatMap(c=>S.students.filter(s=>s.class===c).map((s,i)=>{let tot=0,n=0,has=false;
- offered(s).forEach(x=>{if(x.extra&&S.ecAvg===false)return;const sc=(S.scores[s.id]||{})[x.name];if(sc&&sc.some(v=>v!==''&&v!=null)){n++;has=true;tot+=sc.reduce((a,v)=>a+(+v||0),0)}else if(S.missZero===true)n++});
+ offered(s).forEach(x=>{if(x.extra&&S.ecAvg===false)return;const sc=(S.scores[s.id]||{})[x.name];if(sc&&sc.some(v=>v!==''&&v!=null)){n++;has=true;tot+=dsum(sc)}else if(S.missZero===true)n++});
  return{s,q:i+1,tot,n,avg:has&&n?Math.round(tot/(n*tm(c))*1000)/10:null}}));
  all.forEach(r=>{r.pos=r.avg==null?'':1+all.filter(o=>o.avg!=null&&o.avg>r.avg).length;r.pop=all.length;r.dpos=r.avg==null||!r.s.dept?'':1+all.filter(o=>o.s.dept==r.s.dept&&o.avg!=null&&o.avg>r.avg).length;r.dpop=all.filter(o=>o.s.dept==r.s.dept).length});return all.filter(r=>r.s.class===cls)}
 const ord=n=>{if(!n)return'';const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])};
@@ -234,7 +234,7 @@ function nav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t==tab?'on':''}"
 function setup(){const s=S.school,g=ui.sg||'jss',G=S.gset[g],T=G.max.reduce((a,b)=>a+(+b||0),0);const f=(k,l,ty='text')=>`<label>${l}</label><input type="${ty}" data-p="school.${k}" value="${esc(s[k])}">`;
  return`<div class="card"><h2>School details</h2>${f('name','School name')}${f('addr','Address')}<div class="row"><div>${f('phone','Phone','tel')}</div><div>${f('email','Email','email')}</div></div><div class="row"><div>${f('session','Session')}</div><div>${f('term','Term')}</div></div><div class="row"><div>${f('resume','Next term begins','date')}</div><div>${f('principal','Principal name')}</div></div><div class="row"><div>${f('motto','School motto (optional)')}</div></div></div>
  ${admCard()}<div class="card"><h2>Level settings</h2><label>Level group</label><select data-ui="sg">${[['pre','Pre-Primary'],['pri','Primary'],['jss','Junior Secondary'],['sss','Senior Secondary']].map(([v,n])=>`<option value="${v}" ${v==g?'selected':''}>${n}</option>`).join('')}</select>
- <h3>Maximum marks</h3><div class="row">${mxInputs(g,G)}<div><label>Pass mark (%)</label><input type="number" data-p="gset.${g}.pass" value="${G.pass}"></div></div><p class="mu">Total: ${T}</p>${totWarn(G)}${tnBox()}<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-cmb="${g}" ${G.comb?'checked':''} style="width:auto"> Show the two tests as one CA column in results (${+G.max[0]||0} + ${+G.max[1]||0} = ${(+G.max[0]||0)+(+G.max[1]||0)})</label>${G.comb?`<div class="row"><div><label>Name of the combined column</label><input data-p="gset.${g}.cn" value="${esc(G.cn||'CA')}" maxlength="12"></div></div>`:''}<p class="mu">Scores are still entered as ${IA[0]} and ${IA[1]}. Only report cards, broadsheets and their downloads show them added together.</p>${g=='sss'?`<div class="row"><div><label>Min subjects per student</label><input type="number" data-p="regMin" value="${S.regMin}"></div><div><label>Max subjects per student</label><input type="number" data-p="regMax" value="${S.regMax}"></div></div>`:''}
+ <h3>Maximum marks</h3><div class="row">${mxInputs(g,G)}<div><label>Pass mark (%)</label><input type="number" data-p="gset.${g}.pass" value="${G.pass}"></div></div><p class="mu">Total: ${T}</p>${totWarn(G)}${tnBox()}${xpBox(g,G)}${decCard()}<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-cmb="${g}" ${G.comb?'checked':''} style="width:auto"> Show the two tests as one CA column in results (${+G.max[0]||0} + ${+G.max[1]||0} = ${(+G.max[0]||0)+(+G.max[1]||0)})</label>${G.comb?`<div class="row"><div><label>Name of the combined column</label><input data-p="gset.${g}.cn" value="${esc(G.cn||'CA')}" maxlength="12"></div></div>`:''}<p class="mu">Scores are still entered as ${IA[0]} and ${IA[1]}. Only report cards, broadsheets and their downloads show them added together.</p>${g=='sss'?`<div class="row"><div><label>Min subjects per student</label><input type="number" data-p="regMin" value="${S.regMin}"></div><div><label>Max subjects per student</label><input type="number" data-p="regMax" value="${S.regMax}"></div></div>`:''}
  <h3>Grading</h3><div class="sc"><table><tr><th>From</th><th>To</th><th>Grade</th><th>Remark</th></tr>${G.grades.map((x,i)=>{const up=G.grades.map(y=>+y.min).filter(m=>m>+x.min);return`<tr><td><input class="n" type="number" data-p="gset.${g}.grades.${i}.min" value="${x.min}"></td><td><input class="n" type="number" data-gto="${g}|${i}" value="${up.length?Math.min(...up)-1:T}" ${up.length?'':'readonly'}></td><td><input class="n" data-p="gset.${g}.grades.${i}.grade" value="${esc(x.grade)}"></td><td><input data-p="gset.${g}.grades.${i}.remark" value="${esc(x.remark)}"></td></tr>`}).join('')}</table></div>${gradeWarn(G,T)}<p class="mu">Edit From or To. Changing a To score moves the start of the next grade up. The top grade ends at the total.</p></div>
  <div class="card"><h2>Positions</h2><label>Rank students</label><select data-ps="1"><option value="arm" ${S.posScope=='level'?'':'selected'}>Within each class arm</option><option value="level" ${S.posScope=='level'?'selected':''}>Across the whole level</option></select><label>Extra Curricular subjects</label><select data-ec="1"><option value="1" ${S.ecAvg===false?'':'selected'}>Count in total, average and position</option><option value="0" ${S.ecAvg===false?'selected':''}>Show on the report only</option></select><label>Subjects with no score</label><select data-mz="1"><option value="0" ${S.missZero===true?'':'selected'}>Leave out of the average</option><option value="1" ${S.missZero===true?'selected':''}>Count as zero</option></select></div>
  <div class="card"><h2>Departments and comments</h2><p class="mu">Departments such as Science, Art and Commerce. Trade subjects are set in Subject packs. Rename a department before assigning subjects to it.</p><div class="row">${S.depts.map((d,i)=>`<input data-p="depts.${i}" data-re value="${esc(d)}">`).join('')}</div>${ct('comments','Class teacher comment by average')}${ct('pcomments','Principal comment by average')}</div>
@@ -260,12 +260,12 @@ function done(c,sub){const sts=S.students.filter(s=>s.class===c&&offered(s).some
 function scores(){const c=ui.cls,subs=subsFor(c,curDept()).map(x=>x.name);if(!subs.includes(ui.sub))ui.sub=subs[0]||'';
  const sts=S.students.filter(s=>s.class===c&&dOK(s)&&offered(s).some(x=>x.name===ui.sub));
  return`<div class="card"><h2>Enter scores</h2><div class="row"><div><label>Class</label><select data-ui="cls">${copts(c)}</select></div>${deptSel()}<div><label>Subject</label><select data-ui="sub">${opts(subs,ui.sub)}</select></div></div>
- <input id="sq" placeholder="Search student name or number" style="margin-bottom:6px"><p class="mu" id="prog">${ui.sub?done(c,ui.sub):'Add subjects first'}</p><p class="mu">${tby(c,ui.sub)}</p>${dlBanner(c,ui.sub)}<div class="sc"><table><tr><th>Student</th>${TIX().map(i=>`<th>${i==2?'Exam':TS(i)} (${cf(ui.cls).max[i]})</th>`).join('')}</tr>${sts.map(s=>{const a=(S.scores[s.id]||{})[ui.sub]||['','',''];return`<tr data-nm="${esc((s.name+' '+(s.adm||'')).toLowerCase())}"><td>${esc(s.name)}</td>${TIX().map(i=>`<td><input class="n" type="number" min="0" max="${cf(ui.cls).max[i]}" data-sc="${s.id}|${i}" value="${a[i]??''}"></td>`).join('')}</tr>`}).join('')}</table></div></div>${importUI()}`}
+ <input id="sq" placeholder="Search student name or number" style="margin-bottom:6px"><p class="mu" id="prog">${ui.sub?done(c,ui.sub):'Add subjects first'}</p><p class="mu">${tby(c,ui.sub)}</p>${dlBanner(c,ui.sub)}<div class="sc"><table><tr><th>Student</th>${scTh()}</tr>${sts.map(s=>{const a=(S.scores[s.id]||{})[ui.sub]||['','',''];return`<tr data-nm="${esc((s.name+' '+(s.adm||'')).toLowerCase())}"><td>${esc(s.name)}</td>${scTd(s,a)}</tr>`}).join('')}</table></div></div>${importUI()}`}
 function broad(){const rows=dfilter(calc(ui.cls)),an=subjAn(ui.cls,curDept());return bsCard()+`<div class="card land"><h2>Class ranking</h2><div class="sc" style="margin-top:8px"><table><tr><th>No</th><th>Name</th><th>Adm no</th><th>Dept</th><th>Total</th><th>Subjects</th><th>Avg %</th><th>Pos</th><th>Dept pos</th><th>Grade</th></tr>${rows.map(r=>`<tr><td>${r.q}</td><td>${esc(r.s.name)}</td><td>${esc(r.s.adm||'')}</td><td>${esc(r.s.dept||'')}</td><td>${r.avg==null?'':r.tot}</td><td>${r.n}</td><td>${r.avg??''}</td><td>${ord(r.pos)}</td><td>${ord(r.dpos)}</td><td>${r.avg==null?'':grade(r.avg,ui.cls).grade}</td></tr>`).join('')}</table></div></div>
  <div class="card land"><h2>Subject analysis</h2><div class="sc"><table><tr><th>Subject</th><th>Scored</th><th>High</th><th>Low</th><th>Avg</th><th>Pass</th><th>Fail</th><th>Pass %</th><th>Remark</th></tr>${an.map(a=>`<tr><td>${esc(a.name)}</td><td>${a.n}</td><td>${a.hi}</td><td>${a.lo}</td><td>${a.avg}</td><td>${a.pass}</td><td>${a.fail}</td><td>${a.pct}</td><td>${a.rem}</td></tr>`).join('')}</table></div><p class="mu">Pass mark: ${cf(ui.cls).pass??40}% of the total score.</p></div>`}
 function subPool(s,x){const wide=x.p&&(x.p.ALL||x.p.TRADE);return S.students.filter(o=>peerCls(s.class).includes(o.class)&&(wide||o.dept===s.dept)&&offered(o).some(z=>z.name===x.name))}
 function subPos(cls,name,id){const s=S.students.find(o=>o.id===id),x=(S.classes[cls]?.subjects||[]).find(y=>y.name===name);if(!s||!x)return'';const tots=[];let mine=null;
- subPool(s,x).forEach(o=>{const a=(S.scores[o.id]||{})[name];if(a&&a.some(v=>v!==''&&v!=null)){const v=a.reduce((p,q)=>p+(+q||0),0);tots.push(v);if(o.id===id)mine=v}});return mine==null?'':ord(1+tots.filter(v=>v>mine).length)}
+ subPool(s,x).forEach(o=>{const a=(S.scores[o.id]||{})[name];if(a&&a.some(v=>v!==''&&v!=null)){const v=dsum(a);tots.push(v);if(o.id===id)mine=v}});return mine==null?'':ord(1+tots.filter(v=>v>mine).length)}
 const phHtml=D=>D.photo?`<img src="${D.photo}" style="width:54px;height:70px;object-fit:cover;float:right;border:1px solid #888;margin-left:8px">`:'';
 function cardHTML(r,rows,w){const s=r.s,sc=S.school,R=rcDesign(s.class),D=cardData(r),bgOn=!!R.bg&&!w,acc=R.accent||'#5B3FD0',lv=x=>{const i=x.indexOf(':');return'<b>'+esc(x.slice(0,i+1))+'</b>'+esc(x.slice(i+1))};
  const hdr=(R.banner&&!w)?`<img src="${R.banner}" style="width:100%;display:block;margin-bottom:6px">`:`${sc.logo&&!w?`<img src="${sc.logo}" style="height:62px;float:left">`:''}<b>${esc(sc.name.toUpperCase())}</b><br>${sc.motto?'<i>'+esc(sc.motto)+'</i><br>':''}${esc(contact(sc))}<br>`;
@@ -275,7 +275,7 @@ function cardHTML(r,rows,w){const s=r.s,sc=S.school,R=rcDesign(s.class),D=cardDa
  <table><tr>${D.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${D.subs.map(row=>`<tr>${row.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table><br>
  <table><tr>${D.sum.map(x=>`<td>${lv(x)}</td>`).join('')}</tr></table>${D.lines.map(l=>`<p style="margin:4px 0">${esc(l)}</p>`).join('')}
  <p style="font-size:11px">${esc(gkey(s.class))}</p>${behBlock(D,R,acc)}${recHTML(D)}${hlHTML(D)}
- <p><b>Class teacher${S.classes[s.class].teacher?' ('+esc(S.classes[s.class].teacher)+')':''}:</b> ${esc(D.tcm)}</p><p><b>Principal (${esc(sc.principal)}):</b> ${esc(D.pcm)}</p>${authHTML(s.class)}</div>`}
+ <p><b>Class teacher${S.classes[s.class].teacher?' ('+esc(S.classes[s.class].teacher)+')':''}:</b> ${esc(D.tcm)}</p><p><b>Principal (${esc(sc.principal)}):</b> ${esc(D.pcm)}</p>${nwsHtml(s.class)}${authHTML(s.class)}</div>`}
 function report(){const rows=dfilter(calc(ui.cls));if(!rows.find(r=>r.s.id==ui.stu))ui.stu=rows[0]?.s.id||'';const r=rows.find(r=>r.s.id==ui.stu),s=r?.s;
  const ctl=r?`<label>Class teacher comment (blank = automatic)</label><textarea rows="2" data-st="${s.id}|tc">${esc(s.tc)}</textarea><label>Principal comment (blank = automatic)</label><textarea rows="2" data-st="${s.id}|pc">${esc(s.pc)}</textarea>`:'';
  return`<div class="card noprint"><h2>Report card</h2><div class="row"><div><label>Class</label><select data-ui="cls">${copts(ui.cls)}</select></div>${deptSel()}<div><label>Student</label><select data-ui="stu">${rows.map(r=>`<option value="${r.s.id}" ${r.s.id==ui.stu?'selected':''}>${r.q}. ${esc(r.s.name)}</option>`).join('')}</select></div></div>${ctl}
@@ -342,7 +342,7 @@ function menu(){const act=CL.filter(c=>S.students.some(s=>s.class===c)),P=act.ma
  ${dlCard()}
  ${S.log.length?`<div class="card"><h2>Recent changes</h2><ul class="att">${S.log.slice(0,5).map(l=>`<li><span><b>${esc(new Date(l.t).toLocaleString([],{dateStyle:'short',timeStyle:'short'}))}</b><br><span class="mu">${esc(l.m)}</span></span></li>`).join('')}</ul></div>`:''}
  </div></div>`}
-function classes(){return`<div class="card"><h2>Classes</h2><p class="mu">Each class (level plus arm) has its own students, subjects and, by default, its own positions.</p><div class="sc"><table><tr><th>Class</th><th>Class teacher</th><th>Subjects</th><th>Students</th><th></th></tr>${CL.map(c=>`<tr><td><b>${esc(cname(c))}</b></td><td><input data-p="classes.${c}.teacher" value="${esc(S.classes[c].teacher)}"></td><td>${S.classes[c].subjects.filter(x=>x.name).length}</td><td>${S.students.filter(s=>s.class===c).length}</td><td><button data-gostu="${c}">Students</button> <button data-delcls="${c}">✕</button></td></tr>`).join('')}</table></div></div>
+function classes(){return`<div class="card"><h2>Classes</h2><p class="mu">Each class (level plus arm) has its own students, subjects and, by default, its own positions.</p><div class="sc"><table><tr><th>Class</th><th>Tag (optional)</th><th>Class teacher</th><th>Subjects</th><th>Students</th><th></th></tr>${CL.map(c=>`<tr><td><b>${esc(cname(c))}</b></td><td><input data-p="classes.${c}.tag" maxlength="24" placeholder="e.g. Ruby" value="${esc(S.classes[c].tag||'')}"></td><td><input data-p="classes.${c}.teacher" value="${esc(S.classes[c].teacher)}"></td><td>${S.classes[c].subjects.filter(x=>x.name).length}</td><td>${S.students.filter(s=>s.class===c).length}</td><td><button data-gostu="${c}">Students</button> <button data-delcls="${c}">✕</button></td></tr>`).join('')}</table></div></div>
  <div class="card"><h2>Add a class</h2><div class="row"><div><label>Level</label><select id="nlv">${LV.map(l=>`<option value="${l.id}">${l.name}</option>`).join('')}</select></div><div><label>Arm (optional, e.g. A)</label><input id="narm" maxlength="3"></div></div><button class="pri" id="addcls" style="margin-top:8px">+ Add class</button></div>`}
 function bar(){const side=$('side');if(!side)return;const od=dlList().filter(e=>e.st.st=='past').length,bg={Inbox:S.inbox.length,Deadlines:od},th=lg('reportar.theme')||'auto',ti={auto:'sun',light:'sun',dark:'moon'}[th],tn={auto:'Theme: auto',light:'Theme: light',dark:'Theme: dark'}[th];
  const item=([id,i,l])=>`<button class="ni${tab==id?' on':''}" data-tab="${id}"${tab==id?' aria-current="page"':''}>${ico(i)}<span>${l}</span>${bg[id]?`<em class="bd">${bg[id]}</em>`:''}</button>`;
@@ -381,7 +381,7 @@ const safe=s=>String(s).replace(/[\\/:*?"<>|]+/g,'').trim()||'Student';
 const fname=r=>safe(r.s.name)+' - '+S.school.term+' '+S.school.session.replace(/\//g,'-');
 
 function cardData(r){const s=r.s,c=s.class,R=rcDesign(c),M=cf(c).max,tot=tm(c),ok=r.avg!=null,before=termsBefore(),pt=R.prev?before:[],cum=R.cum&&before.length>0;
- const subs=offered(s).map((x,i)=>{const a=(S.scores[s.id]||{})[x.name]||[],has=a.some(v=>v!==''&&v!=null),v=has?a.reduce((p,q)=>p+(+q||0),0):'';
+ const subs=offered(s).map((x,i)=>{const a=(S.scores[s.id]||{})[x.name]||[],has=a.some(v=>v!==''&&v!=null),v=has?dsum(a):'';
   const cs=subPool(s,x).map(o=>(S.scores[o.id]||{})[x.name]).filter(q=>q&&q.some(z=>z!==''&&z!=null)).map(q=>q.reduce((p,z)=>p+(+z||0),0));
   const g=has?grade(v,c):{grade:'',remark:''},pv=before.map(tn=>{const e=prevE(s,tn);return e&&e.subs[x.name]!=null?e.subs[x.name]:''});
   const vals=[...pv.filter(z=>z!==''),...(has?[v]:[])],cu=cum&&vals.length?(vals.reduce((p,z)=>p+z,0)/vals.length).toFixed(1):'';
@@ -417,7 +417,7 @@ function mkPdf(r,rows,pw,into,noadd){const{jsPDF}=window.jspdf,s=r.s,sc=S.school
  if(D.rec&&D.rec.length){const f0=doc.getFont();D.rec.forEach(g=>{if(yy>H-BM-14){doc.addPage();drawBg();yy=+bm.t}doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(0);doc.text(g.title,L,yy+2);yy+=6;doc.setFont('helvetica','normal');doc.setFontSize(fs+.5);g.lines.forEach(l=>{const T=doc.splitTextToSize('- '+l,W-L-RM);if(yy+T.length*4>H-BM){doc.addPage();drawBg();yy=+bm.t}doc.text(T,L,yy);yy+=T.length*4+1});yy+=2});doc.setFont(f0.fontName,f0.fontStyle);doc.setFontSize(fs+.5)}
  if(D.hl){const f1=doc.getFont();if(yy>H-BM-14){doc.addPage();drawBg();yy=+bm.t}doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(0);doc.text('HEALTH (measured '+recFmt(D.hl.date)+')',L,yy+2);yy+=6;doc.setFont('helvetica','normal');doc.setFontSize(fs+.5);const T=doc.splitTextToSize(hlLine(D.hl),W-L-RM);doc.text(T,L,yy);yy+=T.length*4+3;doc.setFont(f1.fontName,f1.fontStyle);doc.setFontSize(fs+.5)}
  const put=(a,b)=>{const T=doc.splitTextToSize(a+' '+b,W-L-RM);if(yy+T.length*4>H-BM){doc.addPage();drawBg();yy=+bm.t}doc.text(T,L,yy);yy+=T.length*4+2};
- put('Class teacher'+(S.classes[c].teacher?' ('+S.classes[c].teacher+')':'')+':',D.tcm);put('Principal ('+sc.principal+'):',D.pcm);yy=authPdf(doc,c,yy,L,RM,W,H,BM,bm,drawBg);return doc}
+ put('Class teacher'+(S.classes[c].teacher?' ('+S.classes[c].teacher+')':'')+':',D.tcm);put('Principal ('+sc.principal+'):',D.pcm);if(nwsOn(c))put((S.nws.title||'Notice for parents')+':',S.nws.text);yy=authPdf(doc,c,yy,L,RM,W,H,BM,bm,drawBg);return doc}
 async function savePdf(r,rows){if(!window.jspdf)return say('The PDF library did not load. Check your connection and reload.');await saveFile(fname(r)+'.pdf',mkPdf(r,rows,ui.pw).output('blob'))}
 async function zipClass(){const rows=dfilter(calc(ui.cls));if(!rows.length)return;if(!window.jspdf||!window.JSZip)return say('The PDF or ZIP library did not load. Check your connection and reload.');
  const z=new JSZip(),seen={};rows.forEach(r=>{let f=safe(r.s.name);if(seen[f])f+=' ('+r.q+')';seen[f]=1;z.folder(f).file(fname(r)+'.pdf',mkPdf(r,rows,ui.pw).output('arraybuffer'))});
@@ -439,7 +439,7 @@ async function wordExport(list,rows,name){const R0=list.length?rcDesign(list[0].
   const cell=(I,cap,j)=>'<w:tc><w:tcPr><w:tcW w:w="3333" w:type="pct"/></w:tcPr>'+wpi(I,{j})+(cap?wp(cap,{c:1,s:14}):wp(''))+'</w:tc>';
   return wp('')+'<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/><w:gridCol w:w="3333"/></w:tblGrid><w:tr>'+cell(a.ts,A.tname?'Class teacher: '+A.tname:'Class teacher')+cell(a.ps,A.pname?'Principal: '+A.pname:'Principal')+cell(a.seal,'School seal')+'</w:tr></w:tbl>'};
  const body=list.map((r,ri)=>{const s=r.s,sc=S.school,D=cardData(r),a=AS[ri];
-  return (a.ph?wpi(a.ph,{j:'right'}):'')+wp(sc.name.toUpperCase(),{b:1,c:1,s:28})+(sc.motto?wp(sc.motto,{c:1}):'')+wp(contact(sc),{c:1})+wp(sc.term.toUpperCase()+' REPORT SHEET',{b:1,c:1,s:22})+wp(sc.session+' ACADEMIC SESSION',{c:1})+wt(D.info)+(D.dept?wt([[D.dept]]):'')+(D.tags?wt([[D.tags]]):'')+wp('')+wt([D.head,...D.subs],1)+wp('')+wt([D.sum])+wp('')+((D.packs.beh.length+D.packs.dev.length)?[...D.packs.beh,...D.packs.dev].map(pk=>wt([[pk.name.toUpperCase(),'Rating'],...pk.items],1)+wp('')).join('')+wp('Key: Excellent, Good, Fair, Poor. '+gkey(s.class),{s:14}):wp(gkey(s.class),{s:14}))+D.rec.map(g=>wp(g.title,{b:1})+g.lines.map(l=>wp('- '+l)).join('')).join('')+(D.hl?wp('HEALTH (measured '+recFmt(D.hl.date)+')',{b:1})+wp(hlLine(D.hl)):'')+wp('Class teacher'+(S.classes[s.class].teacher?' ('+S.classes[s.class].teacher+')':'')+': '+D.tcm)+wp('Principal'+(sc.principal?' ('+sc.principal+')':'')+': '+D.pcm)+authW(a)}).join('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>');
+  return (a.ph?wpi(a.ph,{j:'right'}):'')+wp(sc.name.toUpperCase(),{b:1,c:1,s:28})+(sc.motto?wp(sc.motto,{c:1}):'')+wp(contact(sc),{c:1})+wp(sc.term.toUpperCase()+' REPORT SHEET',{b:1,c:1,s:22})+wp(sc.session+' ACADEMIC SESSION',{c:1})+wt(D.info)+(D.dept?wt([[D.dept]]):'')+(D.tags?wt([[D.tags]]):'')+wp('')+wt([D.head,...D.subs],1)+wp('')+wt([D.sum])+wp('')+((D.packs.beh.length+D.packs.dev.length)?[...D.packs.beh,...D.packs.dev].map(pk=>wt([[pk.name.toUpperCase(),'Rating'],...pk.items],1)+wp('')).join('')+wp('Key: Excellent, Good, Fair, Poor. '+gkey(s.class),{s:14}):wp(gkey(s.class),{s:14}))+D.rec.map(g=>wp(g.title,{b:1})+g.lines.map(l=>wp('- '+l)).join('')).join('')+(D.hl?wp('HEALTH (measured '+recFmt(D.hl.date)+')',{b:1})+wp(hlLine(D.hl)):'')+wp('Class teacher'+(S.classes[s.class].teacher?' ('+S.classes[s.class].teacher+')':'')+': '+D.tcm)+wp('Principal'+(sc.principal?' ('+sc.principal+')':'')+': '+D.pcm)+(nwsOn(s.class)?wp((S.nws.title||'Notice for parents')+': '+S.nws.text):'')+authW(a)}).join('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>');
  const doc='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
  const z=new JSZip();z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
@@ -645,7 +645,7 @@ function regpage(){const c=ui.cls,C=S.classes[c],opt=C.subjects.filter(x=>x.name
  return`<div class="card"><h2>Subject registration</h2><div class="row"><div><label>Class</label><select data-ui="cls">${copts(c)}</select></div>${deptSel()}</div><p class="mu">Choose each student's department, then tick the optional subjects they take. Core subjects are registered automatically. Trade subjects can be added by any student.</p>
  <div class="sc"><table><tr><th>Student</th><th>Dept</th>${opt.map(x=>`<th>${esc(x.name)}</th>`).join('')}<th>Total</th></tr>${sts.map(s=>{const k=offered(s).length,bad=lvl(c).g=='sss'&&((S.regMin&&k<S.regMin)||(S.regMax&&k>S.regMax));return`<tr><td>${esc(s.name)}</td><td><select data-st="${s.id}|dept">${opts(['',...S.depts],s.dept)}</select></td>${opt.map(x=>{const r=role(s,x);return r=='opt'?`<td><input type="checkbox" style="width:auto" data-regc="${s.id}|${esc(x.name)}" ${(s.reg||[]).includes(x.name)?'checked':''}></td>`:`<td class="mu">${r=='core'?'Core':'-'}</td>`}).join('')}<td id="rc_${s.id}" class="${bad?'warn':''}">${k}</td></tr>`}).join('')}</table></div></div>`}
 function anData(cls,dept){const sts=S.students.filter(s=>s.class===cls&&(!dept||s.dept===dept)),T=tm(cls),ps=cf(cls).pass??40;
- const subs=subsFor(cls,dept).map(x=>{const E=[];sts.forEach(s=>{if(!offered(s).some(o=>o.name===x.name))return;const a=(S.scores[s.id]||{})[x.name];if(a&&a.some(v=>v!==''&&v!=null))E.push({s,a:[0,1,2,3,4].map(i=>a[i]===''||a[i]==null?null:+a[i]),t:a.reduce((p,q)=>p+(+q||0),0)})});
+ const subs=subsFor(cls,dept).map(x=>{const E=[];sts.forEach(s=>{if(!offered(s).some(o=>o.name===x.name))return;const a=(S.scores[s.id]||{})[x.name];if(a&&a.some(v=>v!==''&&v!=null))E.push({s,a:[0,1,2,3,4].map(i=>a[i]===''||a[i]==null?null:+a[i]),t:dsum(a)})});
   const best=i=>E.filter(e=>e.a[i]!=null).sort((p,q)=>q.a[i]-p.a[i])[0];
   return{name:x.name,n:E.length,avg:E.length?E.reduce((p,e)=>p+e.t,0)/E.length/T*100:null,pass:E.length?Math.round(E.filter(e=>e.t/T*100>=ps).length/E.length*100):null,top:[...E].sort((p,q)=>q.t-p.t).slice(0,3),b:tIxM(cf(cls).max).map(best)}}).filter(s=>s.n);
  const stu=calc(cls).filter(r=>(!dept||r.s.dept===dept)&&r.avg!=null).sort((p,q)=>q.avg-p.avg),rk=[...subs].sort((p,q)=>q.avg-p.avg);
@@ -706,7 +706,7 @@ const fmtOf=u=>/^data:image\/jpe?g/.test(u)?'JPEG':'PNG';
 const termShort=t=>({First:'1st',Second:'2nd',Third:'3rd'}[String(t).split(' ')[0]]||t);
 const termsBefore=()=>{const i=TERMS.indexOf(S.school.term);return i>0?TERMS.slice(0,i):[]};
 const prevE=(s,term)=>(S.ledger[S.school.session+'|'+term]||{})[s.id];
-function ledgerSave(){const key=S.school.session+'|'+S.school.term,L=S.ledger[key]={};CL.forEach(c=>calc(c).forEach(r=>{const subs={};offered(r.s).forEach(x=>{const a=(S.scores[r.s.id]||{})[x.name];if(a&&a.some(v=>v!==''&&v!=null))subs[x.name]=a.reduce((p,q)=>p+(+q||0),0)});L[r.s.id]={c:r.s.class,avg:r.avg,pos:r.pos,pop:r.pop,tot:r.tot,subs}}))}
+function ledgerSave(){const key=S.school.session+'|'+S.school.term,L=S.ledger[key]={};CL.forEach(c=>calc(c).forEach(r=>{const subs={};offered(r.s).forEach(x=>{const a=(S.scores[r.s.id]||{})[x.name];if(a&&a.some(v=>v!==''&&v!=null))subs[x.name]=dsum(a)});L[r.s.id]={c:r.s.class,avg:r.avg,pos:r.pos,pop:r.pop,tot:r.tot,subs}}))}
 function annual(s){const cm={};peerCls(s.class).forEach(c=>calc(c).forEach(z=>{cm[z.s.id]=z.avg}));
  const all=S.students.filter(o=>peerCls(s.class).includes(o.class)).map(o=>{const v=termsBefore().map(t=>(prevE(o,t)||{}).avg).filter(x=>x!=null);if(cm[o.id]!=null)v.push(cm[o.id]);return{o,a:v.length?v.reduce((a,b)=>a+b,0)/v.length:null}}).filter(x=>x.a!=null),me=all.find(x=>x.o.id===s.id);
  return me?{avg:Math.round(me.a*10)/10,pos:1+all.filter(x=>x.a>me.a).length,pop:all.length}:null}
@@ -921,7 +921,7 @@ const behLab=k=>k=='*avg'?'Overall average':k=='*att'?'Attendance':k;
 const subjAll=()=>[...new Set(CL.flatMap(c=>S.classes[c].subjects.map(x=>x.name).filter(Boolean)))].sort((a,b)=>a.localeCompare(b));
 const behBand=v=>{const b=S.beh.bands;return v>=b.e?'Excellent':v>=b.g?'Good':v>=b.f?'Fair':'Poor'};
 function behVal(s,trait,avg){const L=(S.beh.link||{})[trait],tk=L&&L.length?L:['*avg'],T=tm(s.class),v=[];
- tk.forEach(k=>{if(k=='*avg'){if(avg!=null)v.push(avg)}else if(k=='*att'){const n=(+s.present||0)+(+s.absent||0);if(n)v.push((+s.present||0)/n*100)}else{const x=offered(s).find(o=>o.name.toLowerCase()==String(k).toLowerCase()),a=x&&(S.scores[s.id]||{})[x.name];if(a&&a.some(z=>z!==''&&z!=null))v.push(a.reduce((p,q)=>p+(+q||0),0)/T*100)}});
+ tk.forEach(k=>{if(k=='*avg'){if(avg!=null)v.push(avg)}else if(k=='*att'){const n=(+s.present||0)+(+s.absent||0);if(n)v.push((+s.present||0)/n*100)}else{const x=offered(s).find(o=>o.name.toLowerCase()==String(k).toLowerCase()),a=x&&(S.scores[s.id]||{})[x.name];if(a&&a.some(z=>z!==''&&z!=null))v.push(dsum(a)/T*100)}});
  if(!v.length)return avg!=null?avg:null;return v.reduce((p,q)=>p+q,0)/v.length}
 function behEff(s,tr,avg){const typed=(S.beh.r[s.id]||{})[tr],v=S.beh.auto===false?null:behVal(s,tr,avg),a=v==null?'':behBand(v);return typed?{r:typed,auto:false,a}:{r:a,auto:!!a,a}}
 const behPie=(bs,acc,th)=>{const R4=['Excellent','Good','Fair','Poor'],cols=th=='mono'?['#111','#555','#999','#d4d4d4']:[acc,lightOf(acc,.35),lightOf(acc,.6),'#d9d9d9'];
@@ -1090,7 +1090,7 @@ document.addEventListener('input',e=>{const t=e.target;
  if(t.id=='sq'){const q=t.value.toLowerCase();document.querySelectorAll('tr[data-nm]').forEach(r=>r.style.display=r.dataset.nm.includes(q)?'':'none');return}
  if(t.dataset.cas!==undefined){const C=caGet(),[id,j]=t.dataset.cas.split('|');C.sc[id]=C.sc[id]||[];C.sc[id][+j]=t.value===''?'':Math.max(0,Math.min(+t.value,+C.cols[+j].m));save();$('car_'+id).innerHTML='<b>'+(caRes(C,id)??'')+'</b>';return}
  if(t.dataset.p){setp(t.dataset.p,t.value);save();return}
- if(t.dataset.sc){const[id,i]=t.dataset.sc.split('|');let v=t.value;if(v!==''){v=Math.max(0,Math.min(+v,+cf(ui.cls).max[+i]));if(+t.value>v)t.value=v}
+ if(t.dataset.sc){const[id,i]=t.dataset.sc.split('|');let v=t.value;if(v!==''){v=Math.round(Math.max(0,Math.min(+v,+cf(ui.cls).max[+i]))*10)/10;if(+t.value>v)t.value=v}
   const m=S.scores[id]=S.scores[id]||{};const a=m[ui.sub]=m[ui.sub]||['','',''];a[+i]=v===''?'':+v;(S.sm=S.sm||{})[id]=Date.now();save();$('prog').textContent=done(ui.cls,ui.sub)}});
 
 /* ---- Cloud backup and class files (REPORTAR's own Supabase project) ---- */
@@ -1231,7 +1231,7 @@ function recordpg(){const id=ui.rid,d=id&&recDir().find(x=>x.id==id);
  ${subs.length?`<div class="card"><h2>Subject totals by term</h2><div class="sc"><table><tr><th>Subject</th>${rows.map(r=>`<th>${esc(r.ses.slice(2,4)+'/'+r.ses.slice(7,9))} ${esc(termShort(r.term))}</th>`).join('')}</tr>${subs.map(n=>`<tr><td>${esc(n)}</td>${rows.map(r=>`<td>${r.e.subs&&r.e.subs[n]!=null?r.e.subs[n]:'-'}</td>`).join('')}</tr>`).join('')}</table></div></div>`:''}`}
 function rcDetail(r,id){const d=r.a.data,st=(d.students||[]).find(z=>z.id==id),sc=(d.scores||{})[id]||{},M=rcMax(d,r.e.c);
  const names=Object.keys(sc).filter(n=>(sc[n]||[]).some(v=>v!==''&&v!=null));
- return`<div class="card"><h2>${esc(rcLab(r))} in detail</h2>${names.length?`<div class="sc"><table><tr><th>Subject</th>${tIxM(M).map(k=>'<th>'+(k==2?'Exam':TS(k))+(M[k]?' ('+M[k]+')':'')+'</th>').join('')}<th>Total</th><th>Grade</th></tr>${names.map(n=>{const a=sc[n],t=a.reduce((p,q)=>p+(+q||0),0);return`<tr><td>${esc(n)}</td>${tIxM(M).map(k=>'<td>'+(a[k]===''||a[k]==null?'-':a[k])+'</td>').join('')}<td><b>${t}</b></td><td>${esc(rcGrade(d,r.e.c,t))}</td></tr>`}).join('')}</table></div>`:'<p class="mu">No scores were saved for this term.</p>'}
+ return`<div class="card"><h2>${esc(rcLab(r))} in detail</h2>${names.length?`<div class="sc"><table><tr><th>Subject</th>${tIxM(M).map(k=>'<th>'+(k==2?'Exam':TS(k))+(M[k]?' ('+M[k]+')':'')+'</th>').join('')}<th>Total</th><th>Grade</th></tr>${names.map(n=>{const a=sc[n],t=dsum(a);return`<tr><td>${esc(n)}</td>${tIxM(M).map(k=>'<td>'+(a[k]===''||a[k]==null?'-':a[k])+'</td>').join('')}<td><b>${t}</b></td><td>${esc(rcGrade(d,r.e.c,t))}</td></tr>`}).join('')}</table></div>`:'<p class="mu">No scores were saved for this term.</p>'}
  ${st&&(st.present||st.absent)?`<p>Attendance: present ${st.present||0}, absent ${st.absent||0}</p>`:''}${st&&st.tc?`<p><b>Class teacher:</b> ${esc(st.tc)}</p>`:''}${st&&st.pc?`<p><b>Principal:</b> ${esc(st.pc)}</p>`:''}</div>`}
 async function recPdf(id){if(!window.jspdf)return say('The PDF library did not load. Check your connection and reload.');
  const d=recDir().find(x=>x.id==id),rows=recTerms(id),live=rcLive(id),all=live?[...rows,live]:rows,subs=rcSubs(rows);if(!d||!all.length)return;
@@ -1554,7 +1554,7 @@ document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset&&e.t
 function bsModel(){const cls=ui.cls,R0=dfilter(calc(cls)),off=R0.map(r=>new Set(offered(r.s).map(x=>x.name))),subs=[];
  ((S.classes[cls]||{}).subjects||[]).forEach(x=>{if(x.name&&!subs.includes(x.name)&&off.some(o=>o.has(x.name)))subs.push(x.name)});
  const M=cf(cls).max.map(v=>+v||0),T=M.reduce((a,b)=>a+b,0),pass=cf(cls).pass??40;
- const cell=(i,n)=>{if(!off[i].has(n))return{na:1};const a=(S.scores[R0[i].s.id]||{})[n];if(!a||!a.some(v=>v!==''&&v!=null))return{};return{v:tIxM(M).map(k=>a[k]===''||a[k]==null?'':+a[k]),t:a.reduce((p,q)=>p+(+q||0),0)}};
+ const cell=(i,n)=>{if(!off[i].has(n))return{na:1};const a=(S.scores[R0[i].s.id]||{})[n];if(!a||!a.some(v=>v!==''&&v!=null))return{};return{v:tIxM(M).map(k=>a[k]===''||a[k]==null?'':+a[k]),t:dsum(a)}};
  const C0=R0.map((r,i)=>subs.map(n=>cell(i,n)));
  const avg=arr=>{const x=arr.filter(v=>typeof v=='number');return x.length?Math.round(x.reduce((p,q)=>p+q,0)/x.length*10)/10:''};
  const sa=subs.map((n,j)=>({v:tIxM(M).map((_,k)=>avg(C0.map(c=>c[j].v&&c[j].v[k]))),t:avg(C0.map(c=>c[j].t))})),sumAvg={tot:avg(R0.map(r=>r.avg==null?null:r.tot)),avg:avg(R0.map(r=>r.avg))};
@@ -3098,7 +3098,7 @@ function p3Items(){const a=(S.archive||[]).map((x,i)=>({k:'a'+i,kind:'Closed ter
 const p3Ses=l=>String(l||'').split(' ')[0]||'Other';
 const p3Item=k=>p3Items().find(z=>z.k==k);
 function p3Rows(it,cls){const d=it.x.data||{},sts=(d.students||[]).filter(s=>s.class===cls&&s.name),sc=d.scores||{},key=(it.x.label||'');const i=key.indexOf(' '),lk=key.slice(0,i)+'|'+key.slice(i+1),led=(S.ledger||{})[lk]||{};
- const subs=[];const rows=sts.map(s=>{const m=sc[s.id]||{},t={};Object.keys(m).forEach(n=>{const a=m[n];if(a&&a.some(v=>v!==''&&v!=null)){t[n]=a.reduce((p,q)=>p+(+q||0),0);if(!subs.includes(n))subs.push(n)}});const v=Object.values(t),tot=v.reduce((p,q)=>p+q,0),L=led[s.id];
+ const subs=[];const rows=sts.map(s=>{const m=sc[s.id]||{},t={};Object.keys(m).forEach(n=>{const a=m[n];if(a&&a.some(v=>v!==''&&v!=null)){t[n]=dsum(a);if(!subs.includes(n))subs.push(n)}});const v=Object.values(t),tot=v.reduce((p,q)=>p+q,0),L=led[s.id];
   return{s,t,tot,avg:L&&L.avg!=null?L.avg:(v.length?Math.round(tot/v.length*10)/10:null),pos:L&&L.pos?L.pos:0,fromLedger:!!(L&&L.avg!=null)}});
  if(rows.some(r=>!r.pos)){const o=rows.filter(r=>r.avg!=null).sort((a,b)=>b.avg-a.avg);let p=0,last=null,n=0;o.forEach(r=>{n++;if(r.avg!==last){p=n;last=r.avg}if(!r.pos)r.pos=p})}
  rows.sort((a,b)=>(a.pos||999)-(b.pos||999)||a.s.name.localeCompare(b.s.name));return{rows,subs}}
@@ -5725,5 +5725,99 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.datas
 function langPg(){return langCard()}
 {const g=NAV.find(x=>x[0]=='Account and settings');if(g&&!g[1].some(x=>x[0]=='Language')){const i=g[1].findIndex(x=>x[0]=='Look');g[1].splice(i<0?g[1].length:i+1,0,['Language','sun','Language'])}}
 HT.Language="Choose the language of the menus and buttons. | Open the list and pick a language. | The menus and main buttons change at once. | Hausa, Igbo, Yoruba and French are beta drafts and may have mistakes. | Guides, messages and report cards stay in English.";
+
+/* ===== Delivery 10: exam in parts (CBT, PPT, PRA or own label) ===== */
+/* The exam total stays in score slot 2, so totals, grades and positions never change.
+   The parts are kept beside it in S.xparts[studentId][subject] = [p0,p1,p2]. */
+const XT={CBT:'Computer-based test',PPT:'Paper test',PRA:'Practical'};
+const xpOf=c=>{const P=cf(c).xp;return Array.isArray(P)&&P.length>=2?P:null};
+const xpCode=p=>p.t=='OTH'?(String(p.c||'').trim().toUpperCase().slice(0,6)||'OTH'):p.t;
+const xpDesc=p=>p.t=='OTH'?(String(p.d||'').trim().slice(0,40)||xpCode(p)):XT[p.t];
+function xpMax(c,subj,i){const P=xpOf(c);if(!P)return 0;const na=((cf(c).xna||{})[subj])||[];if(na.includes(i))return 0;
+ let m=+P[i].m||0;const first=P.findIndex((p,k)=>!na.includes(k));if(first===i)P.forEach((p,k)=>{if(na.includes(k))m+=(+p.m||0)});return m}
+const xpSum=P=>P.reduce((a,p)=>a+(+p.m||0),0);
+function xpSync(G){if(Array.isArray(G.xp)&&G.xp.length>=2){G.max[2]=xpSum(G.xp)}}
+function xpSubjects(g){const s=new Set();CL.forEach(c=>{if(lvl(c).g==g)((S.classes[c]||{}).subjects||[]).forEach(x=>s.add(x.name))});return[...s]}
+function xpBox(g,G){const P=Array.isArray(G.xp)&&G.xp.length>=2?G.xp:null;
+ const head=`<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-xon="${g}" ${P?'checked':''} style="width:auto"> Split the exam into parts (CBT, paper test, practical)</label>`;
+ if(!P)return head;
+ const na=G.xna||{};
+ return head+`<div class="card" style="margin-top:6px"><p class="mu">Name each part and set its maximum. The exam total is the sum of the parts: <b>${xpSum(P)}</b>. Totals, grades and positions use the exam total as before.</p>
+ ${P.map((p,i)=>`<div class="row" style="align-items:end"><div><label>Part ${i+1}</label><select data-xpt="${g}|${i}">${[['CBT','CBT - computer'],['PPT','PPT - paper test'],['PRA','PRA - practical'],['OTH','Other (my own label)']].map(([v,l])=>`<option value="${v}" ${p.t==v?'selected':''}>${l}</option>`).join('')}</select></div>${p.t=='OTH'?`<div><label>Short label</label><input maxlength="6" data-xpc="${g}|${i}" value="${esc(p.c||'')}" placeholder="e.g. ORAL"></div><div><label>Meaning</label><input maxlength="40" data-xpd="${g}|${i}" value="${esc(p.d||'')}" placeholder="e.g. Oral test"></div>`:''}<div><label>Maximum</label><input type="number" min="0" data-xpm="${g}|${i}" value="${+p.m||0}"></div>${P.length>2?`<div><button data-xprm="${g}|${i}">Remove</button></div>`:''}</div>`).join('')}
+ ${P.length<3?`<p><button data-xpadd="${g}">Add a part</button></p>`:''}
+ <label>On the report card</label><select data-xps="${g}"><option value="sum" ${G.xs!='split'?'selected':''}>Show only the combined Exam</option><option value="split" ${G.xs=='split'?'selected':''}>Show each part as its own column</option></select>
+ <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-xpl="${g}" ${G.xl!==false?'checked':''} style="width:auto"> Explain the codes on the result (for example CBT = Computer-based test)</label>
+ <h4>Subjects that do not have every part</h4><p class="mu">Tick a part that a subject does not have. It shows "-", and its marks move to the first part the subject does have, so the exam is still out of ${xpSum(P)}.</p>
+ <div class="sc"><table><tr><th>Subject</th>${P.map(p=>`<th>No ${esc(xpCode(p))}</th>`).join('')}</tr>${xpSubjects(g).map(sn=>`<tr><td style="text-align:left">${esc(sn)}</td>${P.map((p,i)=>`<td><input type="checkbox" style="width:auto" data-xna="${g}|${i}|${esc(sn)}" ${((na[sn]||[]).includes(i))?'checked':''}></td>`).join('')}</tr>`).join('')||'<tr><td colspan="4">Add subjects to your classes first.</td></tr>'}</table></div></div>`}
+document.addEventListener('change',e=>{const t=e.target,d=t&&t.dataset;if(!d)return;let done=false;
+ if(d.xon!==undefined){const G=S.gset[d.xon];if(t.checked){const M=+G.max[2]||60,a=Math.round(M*2/3);G.xp=[{t:'PPT',m:a},{t:'PRA',m:M-a}]}else{delete G.xp;delete G.xna}done=true}
+ else if(d.xpt!==undefined){const[g,i]=d.xpt.split('|'),p=S.gset[g].xp[+i];p.t=t.value;done=true}
+ else if(d.xpc!==undefined){const[g,i]=d.xpc.split('|');S.gset[g].xp[+i].c=t.value.trim().toUpperCase().slice(0,6);done=true}
+ else if(d.xpd!==undefined){const[g,i]=d.xpd.split('|');S.gset[g].xp[+i].d=t.value.trim().slice(0,40);done=true}
+ else if(d.xpm!==undefined){const[g,i]=d.xpm.split('|');S.gset[g].xp[+i].m=Math.max(0,+t.value||0);done=true}
+ else if(d.xps!==undefined){S.gset[d.xps].xs=t.value;done=true}
+ else if(d.xpl!==undefined){S.gset[d.xpl].xl=!!t.checked;done=true}
+ else if(d.xna!==undefined){const[g,i,...r]=d.xna.split('|'),sn=r.join('|'),G=S.gset[g];G.xna=G.xna||{};const a=G.xna[sn]=G.xna[sn]||[];const k=+i,at=a.indexOf(k);
+  if(t.checked){if(at<0){if(a.length+1>=G.xp.length){t.checked=false;say('A subject needs at least one exam part.');return}a.push(k)}}else if(at>=0)a.splice(at,1);if(!a.length)delete G.xna[sn];done=true}
+ if(done){const g=d.xon||(d.xpt||d.xpc||d.xpd||d.xpm||'').split('|')[0]||d.xps||d.xpl||(d.xna||'').split('|')[0];if(S.gset[g])xpSync(S.gset[g]);save();render()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button[data-xpadd],button[data-xprm]');if(!b)return;
+ if(b.dataset.xpadd){const G=S.gset[b.dataset.xpadd];if(G.xp.length<3){const used=G.xp.map(p=>p.t),nt=['CBT','PPT','PRA'].find(x=>!used.includes(x))||'OTH';G.xp.push({t:nt,m:10});xpSync(G);save();render()}}
+ else{const[g,i]=b.dataset.xprm.split('|'),G=S.gset[g];if(G.xp.length>2){G.xp.splice(+i,1);Object.keys(G.xna||{}).forEach(k=>{G.xna[k]=(G.xna[k]||[]).filter(x=>x!=+i).map(x=>x>+i?x-1:x);if(!G.xna[k].length)delete G.xna[k]});xpSync(G);save();render()}}});
+/* ---- score entry ---- */
+function xpVals(id,sub){const a=((S.xparts||{})[id]||{})[sub]||[];return a}
+function scTh(){const c=ui.cls,P=xpOf(c);if(!P)return TIX().map(i=>`<th>${i==2?'Exam':TS(i)} (${cf(c).max[i]})</th>`).join('');
+ return TIX().map(i=>i==2?P.map((p,j)=>{const m=xpMax(c,ui.sub,j);return`<th title="${esc(xpDesc(p))}">${esc(xpCode(p))} ${m?'('+m+')':'(-)'}</th>`}).join('')+`<th>Exam (${cf(c).max[2]})</th>`:`<th>${TS(i)} (${cf(c).max[i]})</th>`).join('')}
+function scTd(s,a){const c=ui.cls,P=xpOf(c);if(!P)return TIX().map(i=>`<td><input class="n" type="number" min="0" max="${cf(c).max[i]}" data-sc="${s.id}|${i}" value="${a[i]??''}"></td>`).join('');
+ const pv=xpVals(s.id,ui.sub);
+ return TIX().map(i=>i==2?P.map((p,j)=>{const m=xpMax(c,ui.sub,j);return m?`<td><input class="n" type="number" min="0" max="${m}" data-xp="${s.id}|${j}" value="${pv[j]??''}"></td>`:'<td>-</td>'}).join('')+`<td data-xt="${s.id}">${a[2]??''}</td>`:`<td><input class="n" type="number" min="0" max="${cf(c).max[i]}" data-sc="${s.id}|${i}" value="${a[i]??''}"></td>`).join('')}
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.xp===undefined)return;const[id,j]=t.dataset.xp.split('|'),c=ui.cls,m=xpMax(c,ui.sub,+j);let v=t.value;
+ if(v!==''){v=Math.max(0,Math.min(+v,m));if(+t.value>v)t.value=v}
+ S.xparts=S.xparts||{};const A=(S.xparts[id]=S.xparts[id]||{})[ui.sub]=(S.xparts[id][ui.sub]||['','','']);A[+j]=v===''?'':+v;
+ const any=A.some(x=>x!==''&&x!=null),tot=any?A.reduce((p,q)=>p+(+q||0),0):'';
+ const sm=S.scores[id]=S.scores[id]||{},a=sm[ui.sub]=sm[ui.sub]||['','',''];a[2]=tot;(S.sm=S.sm||{})[id]=Date.now();save();
+ const cell=document.querySelector('[data-xt="'+id+'"]');if(cell)cell.textContent=tot;const pr=$('prog');if(pr)pr.textContent=done(ui.cls,ui.sub)});
+/* ---- report card: optional split and legend ---- */
+const _cd47=cardData;cardData=function(r){const D=_cd47.apply(this,arguments);try{const c=r.s.class,P=xpOf(c),G=cf(c);if(!P||G.xs!='split')return D;
+ const ei=D.head.findIndex(h=>/^Exam/i.test(String(h)));if(ei<0)return D;
+ D.head=[...D.head];D.head.splice(ei,1,...P.map((p,j)=>xpCode(p)+' ('+(+p.m||0)+')'));
+ D.subs=D.subs.map(row=>{const q=[...row],sn=row[1],pv=xpVals(r.s.id,sn),cells=P.map((p,j)=>{const m=xpMax(c,sn,j);if(!m)return'-';const v=pv[j];if(v===''||v==null)return'';return m!==(+p.m||0)?v+'/'+m:v});q.splice(ei,1,...cells);return q});
+ }catch(e){}return D};
+const _ra47=recAll;recAll=function(s,R){const g=_ra47.apply(this,arguments);try{const P=xpOf(s.class),G=cf(s.class);if(P&&G.xs=='split'&&G.xl!==false)g.push({title:'KEY TO EXAM PARTS',lines:P.map(p=>xpCode(p)+' = '+xpDesc(p))})}catch(e){}return g};
+HT.Rules+=" You can also split the exam into parts (CBT, PPT or PRA) and say which subjects do not have every part.";
+HT.Scores+=" If the class exam is split into parts, type each part. The exam total is added for you.";
+HF.push(['How do I split the exam into CBT, paper and practical?','Open Result rules, choose the level, and tick "Split the exam into parts". Pick CBT (computer), PPT (paper test) or PRA (practical) for each part, or your own label, and set each maximum. On the Scores page you type each part and the exam total is added for you. Tick a part a subject does not have, and its marks move to the first part that subject has. On the report card, choose whether to show the combined exam or each part, and whether to explain the codes.']);
+
+/* ---- p48: one-decimal scores (admin: keep decimals or round to whole) and class tags ---- */
+const decMode=()=>S.dec==='whole'?'whole':'keep';
+function dsum(a){const t=a.reduce((p,q)=>p+(+q||0),0),r=Math.round(t*10)/10;return decMode()=='whole'?Math.round(t):r}
+function decCard(){const m=decMode();return`<div class="card"><h3>Decimal scores</h3><p class="mu">Scores may be whole numbers or have one decimal place (for example 17.5). Choose how totals are shown. Positions always use the figures you choose here.</p><select data-dec="1"><option value="keep" ${m=='keep'?'selected':''}>Keep decimals as entered (one decimal place)</option><option value="whole" ${m=='whole'?'selected':''}>Round each subject total to a whole number</option></select></div>`}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.dec===undefined)return;S.dec=t.value==='whole'?'whole':'keep';save();render()});
+const _rd48=render;render=function(){const r=_rd48.apply(this,arguments);try{document.querySelectorAll('input.n[data-sc],input.n[data-xp]').forEach(e=>e.step='0.1')}catch(e){}return r};
+/* tags */
+
+/* ---- p49: message for parents (notice box) on report cards ---- */
+const nwsOn=c=>{const n=S.nws;return!!(n&&n.on&&String(n.text||'').trim()&&(!n.only||(n.cls&&n.cls[c])))};
+const nwsHtml=c=>nwsOn(c)?`<div style="margin-top:10px;padding:8px 10px;border:1px solid #999;border-radius:6px;font-size:.92em"><b>${esc(S.nws.title||'Notice for parents')}</b><div style="white-space:pre-line;margin-top:3px">${esc(S.nws.text)}</div></div>`:'';
+function nwsCard(){const n=S.nws||{};return`<div class="card noprint"><h3>Message for parents</h3><p class="mu">A short notice printed at the bottom of each report card, such as news, dates for next term or events. It is only shown while switched on.</p>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-nws="on" ${n.on?'checked':''} style="width:auto"> Show the message on report cards</label>
+<div class="row"><div><label>Heading</label><input data-nws="title" maxlength="40" value="${esc(n.title||'Notice for parents')}"></div></div>
+<label>Message (up to 500 characters)</label><textarea data-nws="text" maxlength="500" rows="4">${esc(n.text||'')}</textarea>
+<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-nws="only" ${n.only?'checked':''} style="width:auto"> Only for the classes ticked below (otherwise every class)</label>
+${n.only?`<p>${CL.map(c=>`<label style="display:inline-flex;gap:4px;align-items:center;margin-right:12px"><input type="checkbox" data-nws="c|${c}" ${n.cls&&n.cls[c]?'checked':''} style="width:auto"> ${esc(cname(c))}</label>`).join('')}</p>`:''}</div>`}
+const _rp49=report;report=function(){return nwsCard()+_rp49.apply(this,arguments)};
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||t.dataset.nws===undefined)return;const n=S.nws=S.nws||{on:false,title:'Notice for parents',text:'',only:false,cls:{}},k=t.dataset.nws;
+ if(k=='text')n.text=t.value;else if(k=='title')n.title=t.value;else return;save()});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.nws===undefined)return;const n=S.nws=S.nws||{on:false,title:'Notice for parents',text:'',only:false,cls:{}},k=t.dataset.nws;
+ if(k=='on')n.on=t.checked;else if(k=='only')n.only=t.checked;else if(k.slice(0,2)=='c|'){n.cls=n.cls||{};n.cls[k.slice(2)]=t.checked}else return;save();render()});
+
+/* ---- p50: positions per class (override) and print all arms of a level ---- */
+function lvArms(c){return CL.filter(k=>S.classes[k].level==S.classes[c].level)}
+const _rp50=report;report=function(){const c=ui.cls,arms=lvArms(c),o=S.classes[c].pscope||'';
+ return`<div class="card noprint"><h3>Arms and positions for ${esc(cname(c))}</h3><div class="row"><div><label>Positions for this class</label><select data-pscope="${c}"><option value="" ${o?'':'selected'}>Use the school setting (${S.posScope=='level'?'whole level':'within the class'})</option><option value="arm" ${o=='arm'?'selected':''}>Within this class only</option><option value="level" ${o=='level'?'selected':''}>Across the whole level (all arms)</option></select></div>
+ <div><label>Printing</label>${arms.length>1?`<button id="prlvl">Print every arm of this level (${arms.length} classes)</button>`:'<span class="mu">This level has one class.</span>'}</div></div></div>`+_rp50.apply(this,arguments)};
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.pscope===undefined)return;S.classes[t.dataset.pscope].pscope=t.value;save();render()});
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('#prlvl');if(!t)return;
+ const out=lvArms(ui.cls).flatMap(k=>{const rows=dfilter(calc(k));return rows.map(r=>cardHTML(r,rows))});if(!out.length)return;
+ $('pall').innerHTML=out.join('');document.body.classList.add('pall');print()});
 
 if(S.setupDone===false)tab=S.introSeen?'Wizard':'Welcome';render();showLock();cInit();</script></body></html>
