@@ -5580,7 +5580,7 @@ const PPAL='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function ppGen(){let o='';const a=new Uint8Array(32);crypto.getRandomValues(a);for(let i=0;i<a.length&&o.length<8;i++)if(a[i]<248)o+=PPAL[a[i]%31];if(o.length<8)return ppGen();return o.slice(0,4)+'-'+o.slice(4)}
 async function ppSha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
 const ppNorm=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-async function ppGz(str){const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(str));w.close();const u=new Uint8Array(await new Response(cs.readable).arrayBuffer());let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(b)}
+async function ppGz(str){if(typeof CompressionStream=='undefined')throw Error('this browser cannot compress data');const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(str));w.close();const u=new Uint8Array(await new Response(cs.readable).arrayBuffer());let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(b)}
 async function ppUnGz(b64){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return await new Response(ds.readable).text()}
 function ppClean(html){const d=new DOMParser().parseFromString('<body>'+html,'text/html');d.querySelectorAll('script,iframe,object,embed,link,base,form,meta,style,frame,applet').forEach(e=>e.remove());
  d.querySelectorAll('*').forEach(e=>{[...e.attributes].forEach(a=>{const n=a.name.toLowerCase(),v=String(a.value).replace(/\s/g,'').toLowerCase();if(n.startsWith('on')||((n=='href'||n=='src'||n=='xlink:href'||n=='action')&&(v.startsWith('javascript:')||v.startsWith('data:text')||v.startsWith('vbscript:'))))e.removeAttribute(a.name)})});return d.body.innerHTML}
@@ -5589,11 +5589,12 @@ const ppTerm=()=>(S.school.session||'')+'|'+(S.school.term||'');
 function PP(){S.parents=S.parents||{};const p=S.parents;p.codes=p.codes||{};p.pub=p.pub||{};p.hold=p.hold||{};p.days=p.days||120;return p}
 /* ---- admin: publish ---- */
 async function ppPublish(cls){const p=PP();if(!(CS.ses&&CS.school&&CS.school.id))throw Error('Sign in on Cloud backup first.');
- const items=[];const term=ppTerm();ui.ppSkip=0;
- for(const c of cls){const rows=calc(c);for(const r of rows){if(r.avg==null)continue;const id=r.s.id;if(!p.codes[id])p.codes[id]=ppGen();
-  const html=ppClean(cardHTML(r,rows,true));const g=await ppGz(html);if(g.length>39000){ui.ppSkip=(ui.ppSkip||0)+1;continue}
-  items.push({h:await ppSha(ppNorm(p.codes[id])),r:id,l:r.s.name,t:term,g,x:!!p.hold[id]})}}
- if(!items.length)throw Error('No student with scores to publish.');
+ const items=[];const term=ppTerm();ui.ppSkip=0;ui.ppBad=0;ui.ppBadWhy='';let noSc=0,tot=0;
+ for(const c of cls){const rows=calc(c);for(const r of rows){tot++;if(r.avg==null){noSc++;continue}const id=r.s.id;if(!p.codes[id])p.codes[id]=ppGen();
+   try{const html=ppClean(cardHTML(r,rows,true));const g=await ppGz(html);if(g.length>39000){ui.ppSkip=(ui.ppSkip||0)+1;continue}
+   items.push({h:await ppSha(ppNorm(p.codes[id])),r:id,l:r.s.name,t:term,g,x:!!p.hold[id]})}catch(e){ui.ppBad++;ui.ppBadWhy=ui.ppBadWhy||String(e&&e.message||e).slice(0,80)}}}
+ if(!items.length){if(ui.ppBad)throw Error('This phone or browser could not prepare the report cards ('+ui.ppBadWhy+'). Try Chrome on a newer phone or a computer.');
+  throw Error(tot?'No report cards were published. '+noSc+' of '+tot+' student(s) have no scores for '+term.replace('|',' ')+'. Check that the Term and Session in School details match where the scores were entered.':'There are no students in the selected class.')}
  save();let n=0;
  for(let i=0;i<items.length;i+=60){const part=items.slice(i,i+60),res=await crpc('parent_publish',{p_school:CS.school.id,p_items:part,p_replace:false,p_days:p.days});n+=res.published||0;part.forEach(it=>{p.pub[it.r]={t:term,at:new Date().toISOString()}})}
  audAdd('Results published to parents',n+' result(s)','pp',n);save();return n}
@@ -5618,7 +5619,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
  try{if(DEMO)return say('This is not available in the demo.');
   if(a[0]=='link'){try{await navigator.clipboard.writeText(ppLink());say('Address copied.')}catch(er){say(ppLink())}return}
   if(a[0]=='copy'){const s=S.students.find(x=>x.id==a[1]);const m=ppMsg(s,p.codes[s.id]);try{await navigator.clipboard.writeText(m);say('Message copied.')}catch(er){say(m)}return}
-  if(a[0]=='pubc'||a[0]=='puba'){const L=a[0]=='pubc'?[ui.cls]:CL.slice();if(!await ask('Publish results now? Parents with a code will be able to see them. Held students stay hidden.'))return;ui.ppBusy=1;render();try{const n=await ppPublish(L);await ppSync();say(n+' result(s) published.'+(ui.ppSkip?' '+ui.ppSkip+' card(s) were too large and were skipped.':'')+(ui.ppSrv&&ui.ppSrv.n!=null?' The portal now holds '+ui.ppSrv.n+' result(s).':''))}finally{ui.ppBusy=0;render()}return}
+  if(a[0]=='pubc'||a[0]=='puba'){const L=a[0]=='pubc'?[ui.cls]:CL.slice();if(!await ask('Publish results now? Parents with a code will be able to see them. Held students stay hidden.'))return;ui.ppBusy=1;render();try{const n=await ppPublish(L);await ppSync();ui.ppBusy=0;render();say(n+' result(s) published.'+(ui.ppSkip?' '+ui.ppSkip+' card(s) were too large and were skipped.':'')+(ui.ppBad?' '+ui.ppBad+' card(s) could not be prepared'+(ui.ppBadWhy?' ('+ui.ppBadWhy+')':'')+'.':'')+(ui.ppSrv&&ui.ppSrv.n!=null?' The portal now holds '+ui.ppSrv.n+' result(s).':''))}catch(er){ui.ppBusy=0;render();say('Publishing did not work. '+((er&&er.message)||String(er))+(CS.st=='conflict'||CS.st=='choose'?' Also, your cloud backup needs a decision (see the Cloud backup page).':''))}finally{ui.ppBusy=0;render()}return}
   if(a[0]=='re'){const s=S.students.find(x=>x.id==a[1]);if(!await ask('Give '+s.name+' a new code? The old code will stop working.'))return;p.codes[s.id]=ppGen();delete p.pub[s.id];save();if(CS.ses&&CS.school){try{await crpc('parent_remove',{p_school:CS.school.id,p_refs:[s.id]})}catch(er){}}audAdd('Parent code reissued','1 student','pp-re',1);say('New code made. Publish the class again to send it to the portal.');return render()}
   if(a[0]=='rm'){await crpc('parent_remove',{p_school:CS.school.id,p_refs:[a[1]]});delete p.pub[a[1]];save();say('Removed from the portal.');return render()}
   if(a[0]=='off'){if(!await ask('Remove every published result from the portal? Parents will no longer see them.'))return;const n=await crpc('parent_remove',{p_school:CS.school.id,p_refs:null});p.pub={};save();audAdd('Parent portal cleared',n+' result(s)',null,1);say('Removed.');return render()}
