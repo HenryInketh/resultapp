@@ -5580,6 +5580,12 @@ const PPAL='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function ppGen(){let o='';const a=new Uint8Array(32);crypto.getRandomValues(a);for(let i=0;i<a.length&&o.length<8;i++)if(a[i]<248)o+=PPAL[a[i]%31];if(o.length<8)return ppGen();return o.slice(0,4)+'-'+o.slice(4)}
 async function ppSha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
 const ppNorm=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function ppShrink(html,max){const d=new DOMParser().parseFromString('<body>'+html,'text/html');
+ for(const im of [...d.querySelectorAll('img')]){const u=im.getAttribute('src')||'';if(!/^data:image\//i.test(u))continue;
+  let ok=false;if(max){try{const el=await new Promise((res,rej)=>{const i=new Image;i.onload=()=>res(i);i.onerror=rej;i.src=u});const r=Math.min(1,max/Math.max(el.width,el.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(el.width*r));c.height=Math.max(1,Math.round(el.height*r));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(el,0,0,c.width,c.height);im.setAttribute('src',c.toDataURL('image/jpeg',.6));ok=true}catch(e){}}
+  if(!ok)im.remove()}
+ if(!max)d.querySelectorAll('[style]').forEach(e=>{const v=e.getAttribute('style')||'';if(/url\(\s*['"]?data:/i.test(v))e.setAttribute('style',v.replace(/url\(\s*['"]?data:[^)]*\)/gi,'none'))});
+ return d.body.innerHTML}
 async function ppGz(str){if(typeof CompressionStream=='undefined')throw Error('this browser cannot compress data');const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(str));w.close();const u=new Uint8Array(await new Response(cs.readable).arrayBuffer());let b='';for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(b)}
 async function ppUnGz(b64){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return await new Response(ds.readable).text()}
 function ppClean(html){const d=new DOMParser().parseFromString('<body>'+html,'text/html');d.querySelectorAll('script,iframe,object,embed,link,base,form,meta,style,frame,applet').forEach(e=>e.remove());
@@ -5589,11 +5595,12 @@ const ppTerm=()=>(S.school.session||'')+'|'+(S.school.term||'');
 function PP(){S.parents=S.parents||{};const p=S.parents;p.codes=p.codes||{};p.pub=p.pub||{};p.hold=p.hold||{};p.days=p.days||120;return p}
 /* ---- admin: publish ---- */
 async function ppPublish(cls){const p=PP();if(!(CS.ses&&CS.school&&CS.school.id))throw Error('Sign in on Cloud backup first.');
- const items=[];const term=ppTerm();ui.ppSkip=0;ui.ppBad=0;ui.ppBadWhy='';let noSc=0,tot=0;
+ const items=[];const term=ppTerm();ui.ppSkip=0;ui.ppBig=0;ui.ppImg=0;ui.ppBad=0;ui.ppBadWhy='';let noSc=0,tot=0;
  for(const c of cls){const rows=calc(c);for(const r of rows){tot++;if(r.avg==null){noSc++;continue}const id=r.s.id;if(!p.codes[id])p.codes[id]=ppGen();
-   try{const html=ppClean(cardHTML(r,rows,true));const g=await ppGz(html);if(g.length>39000){ui.ppSkip=(ui.ppSkip||0)+1;continue}
+   try{const html=ppClean(cardHTML(r,rows,true));let g=await ppGz(html);if(g.length>39000){g=await ppGz(await ppShrink(html,160));if(g.length>39000)g=await ppGz(await ppShrink(html,0))}if(g.length>39000){ui.ppSkip=(ui.ppSkip||0)+1;ui.ppBig=Math.max(ui.ppBig||0,Math.round(g.length*0.75/1024));ui.ppImg=Math.max(ui.ppImg||0,Math.round((html.match(/data:[^"')]{2000,}/g)||[]).reduce((t,m)=>t+m.length,0)/1024));continue}
    items.push({h:await ppSha(ppNorm(p.codes[id])),r:id,l:r.s.name,t:term,g,x:!!p.hold[id]})}catch(e){ui.ppBad++;ui.ppBadWhy=ui.ppBadWhy||String(e&&e.message||e).slice(0,80)}}}
  if(!items.length){if(ui.ppBad)throw Error('This phone or browser could not prepare the report cards ('+ui.ppBadWhy+'). Try Chrome on a newer phone or a computer.');
+  if(ui.ppSkip)throw Error(ui.ppSkip+' report card(s) were too large to publish (the biggest is about '+ui.ppBig+' KB after compressing; the limit is about 29 KB; pictures inside the cards take about '+ui.ppImg+' KB). Please send this message to support.');
   throw Error(tot?'No report cards were published. '+noSc+' of '+tot+' student(s) have no scores for '+term.replace('|',' ')+'. Check that the Term and Session in School details match where the scores were entered.':'There are no students in the selected class.')}
  save();let n=0;
  for(let i=0;i<items.length;i+=60){const part=items.slice(i,i+60),res=await crpc('parent_publish',{p_school:CS.school.id,p_items:part,p_replace:false,p_days:p.days});n+=res.published||0;part.forEach(it=>{p.pub[it.r]={t:term,at:new Date().toISOString()}})}
